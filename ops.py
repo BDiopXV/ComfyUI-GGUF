@@ -103,7 +103,14 @@ class GGMLTensor(torch.Tensor):
     def dtype(self):
         qtype = getattr(self, "tensor_type", None)
         if qtype in GGMLLayer.torch_compatible_tensor_types:
-            return torch.Tensor(self).dtype
+            # Read the raw storage dtype via the base-class descriptor instead of
+            # `torch.Tensor(self).dtype`: constructing a Tensor wrapper touches the version
+            # counter, which inference tensors don't have — once this param has been moved or
+            # mutated under torch.inference_mode (e.g. between two generations), the wrapper
+            # construction raised "RuntimeError: Inference tensors do not track version
+            # counter." on every subsequent generation until the model was fully reloaded.
+            # The descriptor read returns the same underlying dtype with no construction.
+            return torch.Tensor.dtype.__get__(self)
         return _infer_compute_dtype(qtype, getattr(self, "compute_dtype", None))
 
     @property
